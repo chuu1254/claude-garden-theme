@@ -1,0 +1,15 @@
+{
+  "name": "claude-garden-theme-seoul",
+  "owner": {
+    "name": "garden-theme-seoul"
+  },
+  "metadata": {
+    "description": "A garden theme for the Claude desktop app, on Seoul time, with day and night."
+  },
+  "plugins": [
+    {
+      "name": "garden-theme",
+      "source": "./"
+    }
+  ]
+}
