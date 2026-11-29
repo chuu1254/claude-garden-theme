@@ -42,7 +42,7 @@ The picture is only redrawn when a turn starts and when it ends, so nothing flic
 In a terminal session, at the prompt:
 
 ```
-/plugin install garden-theme --marketplace cktang88/claude-garden-theme
+/plugin install garden-theme --marketplace chuu1254/claude-garden-theme
 ```
 
 Answer `y` to add the marketplace, then pick a scope (user is fine).
@@ -50,10 +50,10 @@ Answer `y` to add the marketplace, then pick a scope (user is fine).
 From a shell:
 
 ```
-claude plugin install garden-theme --marketplace cktang88/claude-garden-theme
+claude plugin install garden-theme --marketplace chuu1254/claude-garden-theme
 ```
 
-In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `cktang88/claude-garden-theme`, then Add plugin.
+In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `chuu1254/claude-garden-theme`, then Add plugin.
 
 `/garden` turns the theme on again, `/garden off` clears it for the session.
 
