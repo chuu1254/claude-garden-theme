@@ -88,21 +88,54 @@ let isTicking = false
  * the desktop app shows a backdrop answered a moment late as a still picture, with every animation stopped.
  */
 let latest: Stage = EMPTY_STAGE
-let built: { from: Stage; source: string } | undefined
+/** The picture last handed to the app, the snapshot it came from, and the moment it was drawn for (ms). */
+let built: { from: Stage; at: number; source: string } | undefined
+
+/**
+ * The clock hands are set to the moment the picture is drawn for, then carried round by CSS from the moment the app
+ * puts the picture up. A picture put up later than that (a window opened on the session, a switch back to it) would
+ * run that much behind, so the backdrop hook draws for the time it is asked, worked out without waiting: the last
+ * reading of the wall clock, carried on by the module's steady clock.
+ */
+let anchor = { epoch: 0, steady: 0 }
+
+/** Reads the wall clock and keeps the reading as the anchor. Every hook reads the time through this. */
+async function clockNow($: EngineInterface): Promise<number> {
+  const epoch = await $.clock.now()
+  anchor = { epoch, steady: performance.now() }
+  return epoch
+}
+
+/** The time now (ms since the epoch), without waiting; before any reading, the snapshot's own time. */
+function nowWithoutWaiting(): number {
+  return anchor.epoch === 0 ? latest.at : anchor.epoch + (performance.now() - anchor.steady)
+}
+
+/**
+ * A picture asked for this long after it was drawn is drawn again for the time now. Not while a turn runs: the
+ * picture must not flash then, and the turn's end draws it again anyway.
+ */
+const STALE_MS = 10_000
+
+function sceneOf(stage: Stage, at: number) {
+  const daySeconds = daySecondsOf(at)
+  const turnSeconds = stage.isWorking ? stage.turnSeconds + Math.max(0, at - stage.at) / 1000 : 0
+  return { now: at / 1000, daySeconds, night: nightAt(daySeconds), lastTurnSeconds: stage.lastTurnSeconds, turnSeconds, phase: stage.isWorking ? 'engaged' : 'standby', total: stage.isWorking ? 0 : stage.lastTurnTools, seed: stage.seed, turns: stage.turns } as const
+}
 
 function backdropSource(): string {
-  if (built?.from !== latest) {
-    const daySeconds = daySecondsOf(latest.at)
-    const scene = { now: latest.at / 1000, daySeconds, night: nightAt(daySeconds), lastTurnSeconds: latest.lastTurnSeconds, turnSeconds: latest.turnSeconds, phase: latest.isWorking ? 'engaged' : 'standby', total: latest.isWorking ? 0 : latest.lastTurnTools, seed: latest.seed, turns: latest.turns } as const
+  const now = Math.max(latest.at, nowWithoutWaiting())
+  const isStale = built !== undefined && built.from === latest && !latest.isWorking && now - built.at > STALE_MS
 
-    built = { from: latest, source: sceneSvg(scene, latest.figures, latest.previous) }
+  if (built?.from !== latest || isStale) {
+    built = { from: latest, at: now, source: sceneSvg(sceneOf(latest, now), latest.figures, latest.previous) }
   }
 
   return built.source
 }
 
 async function show($: EngineInterface): Promise<string> {
-  const isDark = isDarkAt(await $.clock.now())
+  const isDark = isDarkAt(await clockNow($))
   const unpainted = (isDark ? nightProblems : problems).find(problem => problem.startsWith("Desktop won't paint"))
 
   if (unpainted !== undefined) {
@@ -116,15 +149,29 @@ async function show($: EngineInterface): Promise<string> {
   return set.isDrawn ? name : `The garden theme is set, but this window does not draw it: ${set.reason}`
 }
 
+/** When the minute timer last ran (ms since the epoch), to tell when the computer slept through some of its ticks. */
+let lastTick = 0
+
 /**
  * Once a minute: when dusk or dawn has moved on a step, draw the garden again, and when the window should turn
  * dark or light, set the theme again. Most minutes nothing changes, so nothing is redrawn.
+ *
+ * The clock hands are set again too, by drawing the picture again, when they may have fallen out with the time:
+ * after the computer slept or its clock was set (the wall clock moved on more or less than the steady clock, or
+ * ticks were missed), and once an hour between turns, for anything else that held the picture back.
  */
 async function tick($: EngineInterface): Promise<void> {
-  const now = await $.clock.now()
+  const before = anchor
+  const now = await clockNow($)
+  const isWorking = (await read($, watch)).phase === 'working'
 
-  if (nightAt(daySecondsOf(now)) !== nightAt(daySecondsOf(latest.at))) {
-    await redraw($, (await read($, watch)).phase === 'working')
+  const hasJumped = before.epoch !== 0 && Math.abs(now - before.epoch - (anchor.steady - before.steady)) > 5_000
+  const hasMissedTicks = lastTick !== 0 && now - lastTick > 90_000
+  const isNewHour = !isWorking && Math.floor(daySecondsOf(now) / 3600) !== Math.floor(daySecondsOf(latest.at) / 3600)
+  lastTick = now
+
+  if (hasJumped || hasMissedTicks || isNewHour || nightAt(daySecondsOf(now)) !== nightAt(daySecondsOf(latest.at))) {
+    await redraw($, isWorking)
   }
 
   if (!isCleared && isDarkAt(now) !== shownDark) {
@@ -138,7 +185,7 @@ async function redraw($: EngineInterface, isWorking: boolean, lastTurn?: { secon
   const { value: figures = NO_FIGURES } = await $.state.get(GAUGES)
   const { value: activity } = await $.state.get(ACTIVITY)
   const { value: counts } = await $.state.get(TALLY)
-  const now = await $.clock.now()
+  const now = await clockNow($)
 
   // The backdrop draws from this snapshot alone. It is also kept in the session's state, so the last turn's
   // figures survive a reload of the mod.
@@ -205,7 +252,7 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
-      const now = await $.clock.now()
+      const now = await clockNow($)
 
       await update($, watch, () => ({ phase: 'working', startedAt: now, toolCalls: 0 }))
       await readGauges($)
@@ -224,7 +271,7 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) {
-      const now = await $.clock.now()
+      const now = await clockNow($)
       const was = await read($, watch)
 
       await update($, watch, () => ({ phase: 'idle', startedAt: 0, toolCalls: was.toolCalls }))
@@ -236,10 +283,14 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // A new session starts before its window attaches, and the theme set then is not drawn. Set it again on attach.
+  // A new session starts before its window attaches, and the theme set then is not drawn. Set it again on attach,
+  // and draw the picture again first, so the window that attaches starts its clock at the time it is now.
   on('session.attach', { surface: 'desktop' }, async ($, e, next) => {
     const result = await next(e)
-    if (!isCleared) await show($).catch(() => undefined)
+    if (!isCleared) {
+      await redraw($, (await read($, watch)).phase === 'working').catch(() => undefined)
+      await show($).catch(() => undefined)
+    }
     return result
   })
 

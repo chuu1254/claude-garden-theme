@@ -1,6 +1,6 @@
 {
   "name": "garden-theme",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Garden theme: a paper theme for the Claude desktop app with hand-drawn live dials and a pencil garden that grows over the session. The clock shows Seoul time, and the page turns from day to night with the time in Seoul.",
   "types": "./types/index.d.ts",
   "author": {

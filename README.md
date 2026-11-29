@@ -3,6 +3,7 @@
 > A modified version of [cktang88/claude-garden-theme](https://github.com/cktang88/claude-garden-theme) (MIT). Changes in this version:
 >
 > - **Seoul time.** The clock dial shows Korea Standard Time (UTC+9) whatever time zone the computer is in.
+> - **A clock that keeps time.** The hands are set to the time the picture is put up, not the time of the last turn, so the clock no longer runs behind after you open a window on the session, switch back to it, or wake the computer. Between turns it is also set again once an hour.
 > - **Day into night.** The page follows the time in Seoul: day from 07:30 to 17:00, dusk from 17:00 to 19:00 (the paper dims under a blue veil and a sunset glow rises from the bottom), night from 19:00 to 05:30 (a blue-black sky with twinkling stars and a crescent moon), and dawn from 05:30 to 07:30. The app's own colors switch to a dark "Garden Night" palette halfway through dusk and back to light halfway through dawn. A timer checks once a minute and only redraws when the step changes.
 > - `/garden off` keeps the theme off; the timer does not turn it back on.
 > - `hooks/make-colors.js` updated to the copy that ships with Claude Code 2.1.332.
@@ -35,7 +36,7 @@ It grows with the session, one step per turn.
 - Every 40 seconds a fox steps in from the bottom right, looks around and steps back out.
 - A paper plane keeps flying across the top.
 
-The picture is only redrawn when a turn starts and when it ends, so nothing flickers while Claude works.
+The picture is redrawn when a turn starts and when it ends, so nothing flickers while Claude works. It is also redrawn at each step of dusk and dawn, when a window attaches, after the computer wakes, and once an hour between turns, to keep the clock on time.
 
 ## Install
 
