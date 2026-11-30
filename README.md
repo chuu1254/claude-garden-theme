@@ -5,6 +5,7 @@
 > - **Seoul time.** The clock dial shows Korea Standard Time (UTC+9) whatever time zone the computer is in.
 > - **A clock that keeps time.** The hands are set to the time the picture is put up, not the time of the last turn, so the clock no longer runs behind after you open a window on the session, switch back to it, or wake the computer. Between turns it is also set again once an hour.
 > - **Day into night.** The page follows the time in Seoul: day from 07:30 to 17:00, dusk from 17:00 to 19:00 (the paper dims under a blue veil and a sunset glow rises from the bottom), night from 19:00 to 05:30 (a blue-black sky with twinkling stars and a crescent moon), and dawn from 05:30 to 07:30. The app's own colors switch to a dark "Garden Night" palette halfway through dusk and back to light halfway through dawn. A timer checks once a minute and only redraws when the step changes.
+> - **Always dark, if you like.** `/garden dark` keeps the garden at night all the time: the night sky, the moon and stars, and the dark "Garden Night" colors, whatever the hour. `/garden auto` goes back to following the time in Seoul. The choice is remembered, so every new session starts with it.
 > - `/garden off` keeps the theme off; the timer does not turn it back on.
 > - `hooks/make-colors.js` updated to the copy that ships with Claude Code 2.1.332.
 
@@ -56,7 +57,7 @@ claude plugin install garden-theme --marketplace chuu1254/claude-garden-theme
 
 In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `chuu1254/claude-garden-theme`, then Add plugin.
 
-`/garden` turns the theme on again, `/garden off` clears it for the session.
+`/garden` turns the theme on again, `/garden off` clears it for the session. `/garden dark` keeps it at night in every session, and `/garden auto` brings back day and night by the time in Seoul.
 
 Only tried on the macOS desktop app. The lettering uses Chalkboard SE and falls back to other hand-printed fonts.
 

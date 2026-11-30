@@ -74,8 +74,23 @@ const NIGHT_LOOK = {
   backdrop: { scene: SCENE, id: SCENE, glass: { blur: 4, tint: '#1a1f2e', opacity: 0.6 } },
 } as unknown as ThemeSetArgs
 
+/**
+ * How the garden follows the time: `auto` turns day into night with the time in Seoul, `dark` keeps it at night all
+ * the time. Chosen with `/garden dark` and `/garden auto`, and kept in `$.store` so every session starts with it.
+ */
+type Mode = 'auto' | 'dark'
+const MODE_KEY = 'mode'
+let mode: Mode = 'auto'
+
+async function loadMode($: EngineInterface): Promise<void> {
+  mode = (await $.store.get(MODE_KEY).catch(() => undefined)) === 'dark' ? 'dark' : 'auto'
+}
+
+/** How dark it is, 0 (day) to 1 (night): from the time in Seoul, or night all the time in the dark mode. */
+const nightOf = (ms: number) => (mode === 'dark' ? 1 : nightAt(daySecondsOf(ms)))
+
 /** The window turns dark once dusk is half over, and light again once dawn is half over. */
-const isDarkAt = (ms: number) => nightAt(daySecondsOf(ms)) >= 0.5
+const isDarkAt = (ms: number) => nightOf(ms) >= 0.5
 
 /** Which look the window shows now, so the minute timer sets the theme again only when that changes. */
 let shownDark: boolean | undefined
@@ -120,7 +135,7 @@ const STALE_MS = 10_000
 function sceneOf(stage: Stage, at: number) {
   const daySeconds = daySecondsOf(at)
   const turnSeconds = stage.isWorking ? stage.turnSeconds + Math.max(0, at - stage.at) / 1000 : 0
-  return { now: at / 1000, daySeconds, night: nightAt(daySeconds), lastTurnSeconds: stage.lastTurnSeconds, turnSeconds, phase: stage.isWorking ? 'engaged' : 'standby', total: stage.isWorking ? 0 : stage.lastTurnTools, seed: stage.seed, turns: stage.turns } as const
+  return { now: at / 1000, daySeconds, night: nightOf(at), lastTurnSeconds: stage.lastTurnSeconds, turnSeconds, phase: stage.isWorking ? 'engaged' : 'standby', total: stage.isWorking ? 0 : stage.lastTurnTools, seed: stage.seed, turns: stage.turns } as const
 }
 
 function backdropSource(): string {
@@ -145,7 +160,7 @@ async function show($: EngineInterface): Promise<string> {
   const set = await $.theme.set(isDark ? NIGHT_LOOK : DAY_LOOK)
   shownDark = isDark
 
-  const name = isDark ? 'The garden theme is on (night).' : 'The garden theme is on (day).'
+  const name = mode === 'dark' ? 'The garden theme is on (always dark).' : isDark ? 'The garden theme is on (night).' : 'The garden theme is on (day).'
   return set.isDrawn ? name : `The garden theme is set, but this window does not draw it: ${set.reason}`
 }
 
@@ -170,7 +185,7 @@ async function tick($: EngineInterface): Promise<void> {
   const isNewHour = !isWorking && Math.floor(daySecondsOf(now) / 3600) !== Math.floor(daySecondsOf(latest.at) / 3600)
   lastTick = now
 
-  if (hasJumped || hasMissedTicks || isNewHour || nightAt(daySecondsOf(now)) !== nightAt(daySecondsOf(latest.at))) {
+  if (hasJumped || hasMissedTicks || isNewHour || nightOf(now) !== nightOf(latest.at)) {
     await redraw($, isWorking)
   }
 
@@ -230,8 +245,9 @@ export const register: Register = on => {
 
     await $.command.register({
       name: COMMAND,
-      description: 'Garden theme: alone it turns the theme on; "off" clears it.',
+      description: 'Garden theme: alone it turns the theme on; "dark" keeps it at night, "auto" follows the time in Seoul, "off" clears it.',
     })
+    await loadMode($)
     await readGauges($)
     // After a reload in the middle of a turn, the picture carries on as a working one.
     await redraw($, (await $.state.get(ACTIVITY)).value?.phase === 'working')
@@ -295,14 +311,31 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: COMMAND }, async ($, e) => {
-    if (e.args.trim().toLowerCase() === 'off') {
+    const word = e.args.trim().toLowerCase()
+
+    if (word === 'off') {
       isCleared = true
       await $.theme.clear()
 
       return { text: 'The garden theme is off for this session. /garden turns it on again.' }
     }
 
+    if (word !== '' && word !== 'dark' && word !== 'auto') {
+      return { text: 'Use /garden to turn the theme on, /garden dark to keep it at night, /garden auto to follow the time in Seoul, or /garden off.' }
+    }
+
     isCleared = false
+
+    if (word === 'dark' || word === 'auto') {
+      mode = word
+      await $.store.set(MODE_KEY, mode)
+      await redraw($, (await read($, watch)).phase === 'working')
+      const shown = await show($)
+      const kept = mode === 'dark' ? 'It stays dark in every session now; /garden auto follows the time in Seoul again.' : 'It follows the time in Seoul again, in every session.'
+
+      return { text: `${shown} ${kept}` }
+    }
+
     return { text: await show($) }
   }).catch(() => ({ text: 'The garden theme hit an error. Run /garden again.' }))
 
